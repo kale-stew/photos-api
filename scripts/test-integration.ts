@@ -149,6 +149,15 @@ async function run() {
     assert(data.id === "test-photo-1", `Expected canonical ID, got ${data.id}`);
   });
 
+  await test("GET /api/climb-locations rounds positions and hides private photos", async () => {
+    const res = await fetch(`${BASE_URL}/api/climb-locations`);
+    assert(res.ok, `Expected 200, got ${res.status}`);
+    const data = await res.json() as { locations: { climb_id: string; latitude: number; longitude: number }[] };
+    const seeded = data.locations.find((location) => location.climb_id === "test-climb");
+    assert(seeded?.latitude === 37.75 && seeded.longitude === -119.53, `Expected rounded seeded position, got ${JSON.stringify(seeded)}`);
+    assert(!data.locations.some((location) => location.climb_id === "test-private-climb"), "Private photo GPS must not be exposed");
+  });
+
   await test("private photo metadata is not public", async () => {
     const res = await fetch(`${BASE_URL}/api/photos/test-private-photo`);
     assert(res.status === 404, `Expected 404, got ${res.status}`);
