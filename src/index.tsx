@@ -6,6 +6,7 @@
  *   GET /gear/{page-id}/{version}.webp?w={width} - Serve a normalized gear image
  *   GET /api/photos                - List photos (with filters)
  *   GET /api/photos/{id}           - Get single photo metadata
+ *   GET /api/climb-locations       - One rounded GPS position per outing
  *   GET /docs                      - Swagger UI
  *   GET /openapi.json              - OpenAPI spec
  *
@@ -25,6 +26,7 @@ import type { FC } from "hono/jsx";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { dateInputValue, profilePhoto, type PhotoProfile, UPLOAD_TYPES } from "./photo-metadata";
 import { matchExistingLocation, matchExistingLocationText } from "./location-matcher";
+import { climbLocations, type GeotaggedClimbPhoto } from "./climb-locations";
 import {
   collectionStatements,
   FEATURE_COLLECTIONS,
@@ -1118,6 +1120,19 @@ app.get("/api/climb-photos", async (c) => {
     ORDER BY l.climb_id, l.is_primary DESC, p.date DESC, p.id
   `).all();
   return c.json({ assignments: result.results || [] });
+});
+
+// One approximate (2-decimal) position per outing, from its linked photos' GPS.
+app.get("/api/climb-locations", async (c) => {
+  const result = await c.env.DB.prepare(`
+    SELECT l.climb_id, l.photo_id, l.is_primary, e.gps_latitude, e.gps_longitude, e.gps_altitude
+    FROM photo_climb_links l
+    JOIN photos p ON p.id = l.photo_id
+    JOIN photo_exif e ON e.photo_id = l.photo_id
+    WHERE p.status = 'active' AND p.visibility IN ('public', 'unlisted')
+      AND e.gps_latitude IS NOT NULL AND e.gps_longitude IS NOT NULL
+  `).all<GeotaggedClimbPhoto>();
+  return c.json({ locations: climbLocations(result.results || []) });
 });
 
 // Redirect root to docs
@@ -2917,6 +2932,40 @@ function getOpenApiSpec(baseUrl: string): object {
           },
         },
       },
+      "/api/climb-locations": {
+        get: {
+          summary: "Approximate map position for each outing",
+          description:
+            "One position per kylies.photos outing, taken from the GPS of its highest linked Listed or Link-only photo and rounded to 2 decimals (about 1 km).",
+          tags: ["Climbs"],
+          responses: {
+            "200": {
+              description: "Outing positions",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      locations: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            climb_id: { type: "string" },
+                            latitude: { type: "number" },
+                            longitude: { type: "number" },
+                            photo_id: { type: "string" },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       "/api/collections/{slug}/photos": {
         get: {
           summary: "List photos in a public collection",
@@ -3038,6 +3087,7 @@ function getOpenApiSpec(baseUrl: string): object {
       { name: "Metadata", description: "Photo metadata endpoints" },
       { name: "Collections", description: "Curated public photo collections" },
       { name: "People", description: "Approved public subject groupings" },
+      { name: "Climbs", description: "Photo data for kylies.photos outings" },
     ],
   };
 }

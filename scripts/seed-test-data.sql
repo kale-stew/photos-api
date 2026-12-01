@@ -26,3 +26,11 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO photo_people (photo_id, person_slug, position)
 VALUES ('test-photo-1', 'test-person', 1)
 ON CONFLICT (photo_id, person_slug) DO NOTHING;
+
+INSERT INTO photo_climb_links (photo_id, climb_id, is_primary)
+VALUES ('test-photo-1', 'test-climb', 1), ('test-private-photo', 'test-private-climb', 1)
+ON CONFLICT (photo_id, climb_id) DO NOTHING;
+
+INSERT INTO photo_exif (photo_id, gps_latitude, gps_longitude, gps_altitude)
+VALUES ('test-photo-1', 37.745678, -119.533123, 2600), ('test-private-photo', 40.1, -105.2, 3000)
+ON CONFLICT (photo_id) DO NOTHING;
